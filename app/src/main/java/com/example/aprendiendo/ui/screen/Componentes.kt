@@ -24,7 +24,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// color y temas
+// ---------------- COLORES Y TEMA ----------------
 val Azul = Color(0xFF2F5BD3)
 val AzulClaro = Color(0xFFDDE7FD)
 val Gris = Color(0xFF5B6475)
@@ -38,7 +38,8 @@ val RojoClaro = Color(0xFFFDECEA)
 fun MpazTema(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = lightColorScheme(primary = Azul), content = content)
 }
-// Estructura de la pantalla: título con flecha para volver
+
+// Estructura de la pantalla: título (con flecha para volver) + contenido que se puede bajar
 @Composable
 fun Pantalla(
     titulo: String,
@@ -62,6 +63,7 @@ fun Pantalla(
         contenido()
     }
 }
+
 // Campo de texto con su error debajo (isError)
 @Composable
 fun CampoTexto(
@@ -98,6 +100,7 @@ fun BotonPrincipal(texto: String, habilitado: Boolean = true, onClick: () -> Uni
     }
 }
 
+// Caja redondeada de color. Si recibe onClick, se puede seleccionar
 @Composable
 fun Tarjeta(
     color: Color = FondoGris,
@@ -109,7 +112,7 @@ fun Tarjeta(
     Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = contenido)
 }
 
-
+// Botón de alternativa: cambia de color con animación
 @Composable
 fun Opcion(texto: String, elegida: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colorFondo by animateColorAsState(
@@ -127,17 +130,20 @@ fun Opcion(texto: String, elegida: Boolean, modifier: Modifier, onClick: () -> U
         Text(texto, fontSize = 16.sp, fontWeight = FontWeight.Bold)
     }
 }
+
+// Texto de color según el estado
 @Composable
 fun EtiquetaEstado(estado: String) {
     val color = when (estado) {
-        "Completada", "Aprobada", "Aceptada", "Habilitada" -> Verde
-        "Rechazada" -> Rojo
+        "Completada", "Publicado", "Habilitada" -> Verde
+        "Rechazado", "Deshabilitado" -> Rojo
         "No asignada" -> Gris
-        else -> Azul          // "En curso", "En revisión", "Pendiente", "Publicada"...
+        else -> Azul          // "En curso", "En revisión"...
     }
     Text(estado, color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold)
 }
-// Ícono de audio
+
+// Ícono de audio (solo se ve, todavía no reproduce nada)
 @Composable
 fun IconoAudio(texto: String = "Escuchar explicación") {
     Row(verticalAlignment = Alignment.CenterVertically) {

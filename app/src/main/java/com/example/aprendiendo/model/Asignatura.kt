@@ -9,7 +9,6 @@ data class Pregunta(
     val correcta: String
 )
 
-// Una asignatura con su contenido y su prueba
 data class Asignatura(
     val nombre: String,
     val emoji: String,
@@ -19,10 +18,10 @@ data class Asignatura(
     val explicacion: String,
     val ejemplo: String,
     val preguntas: List<Pregunta>,
-    val estadoUtp: String          // cómo la ve Jefatura UTP
+    val estadoUtp: String
 )
 
-// ---------------- DATOS DE EJEMPLO (ficticios) ----------------
+// solo son ejemplos
 
 val asignaturas = listOf(
     Asignatura(
@@ -71,10 +70,68 @@ val asignaturas = listOf(
     )
 )
 
-// Puntajes de ejemplo que ve el docente (prueba de Matemáticas)
-val puntajesCurso = listOf(
-    "Sofía P." to "3/3",
-    "Tomás R." to "2/3",
-    "Valentina M." to "3/3",
-    "Benjamín S." to "Pendiente"
+//UNIDADES
+data class Unidad(
+    val numero: Int,      // 1, 2 o 3
+    val oa: String,       // objetivo de aprendizaje
+    val estado: String    // "Completada", "En curso" o "No asignada"
+)
+
+// 3 unidades de cada asignatura
+val unidades = listOf(
+    listOf( // Matemáticas
+        Unidad(1, "OA 1 · Contar del 0 al 100", "Completada"),
+        Unidad(2, "OA 7 · Sumar y restar hasta 20", "En curso"),
+        Unidad(3, "OA 2 · Números ordinales", "No asignada")
+    ),
+    listOf( // Lenguaje
+        Unidad(1, "Escritura de palabras", "En curso"),
+        Unidad(2, "Palabras con H", "No asignada"),
+        Unidad(3, "Uso de mayúsculas", "No asignada")
+    ),
+    listOf( // Ciencias
+        Unidad(1, "OA 2 · Animales", "Completada"),
+        Unidad(2, "OA 3 · Partes de las plantas", "En curso"),
+        Unidad(3, "OA 7 · Hábitos saludables", "No asignada")
+    ),
+    listOf( // Historia y Geografía
+        Unidad(1, "OA 1 · Días de la semana", "En curso"),
+        Unidad(2, "OA 1 · Meses del año", "No asignada"),
+        Unidad(3, "OA 5 · Símbolos de Chile", "No asignada")
+    )
+)
+
+// docente vera el informe
+data class Estudiante(
+    val nombre: String,
+    val respuestas: List<String>?
+)
+
+val estudiantes = listOf(
+    Estudiante("Sofía P.", listOf("9", "5", "9")),
+    Estudiante("Tomás R.", listOf("9", "5", "8")),
+    Estudiante("Valentina M.", listOf("9", "5", "9")),
+    Estudiante("Benjamín S.", null)
+)
+
+// Cuenta cuántas respuestas de Matemáticas están buenas
+fun puntajeMatematicas(respuestas: List<String>): Int {
+    val preguntas = asignaturas[0].preguntas
+    return preguntas.indices.count { respuestas.getOrNull(it) == preguntas[it].correcta }
+}
+
+//Ccambios que ve UTP)
+data class Cambio(
+    val fecha: String,
+    val accion: String,
+    val que: String,
+    val quien: String,
+    val observacion: String = ""
+)
+
+val historial = listOf(
+    Cambio("28-10-2026", "Publicado", "Sumar es juntar", "Jefatura UTP"),
+    Cambio("27-10-2026", "Publicado", "Palabras con H", "Jefatura UTP"),
+    Cambio("26-10-2026", "Rechazado", "Días de la semana", "Jefatura UTP", "Agregar una imagen de apoyo"),
+    Cambio("25-10-2026", "Cargado", "Partes de la planta", "Prof. Andrea R.")
 )

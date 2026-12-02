@@ -1,49 +1,44 @@
 package com.example.aprendiendo.viewmodel
 
-import android.app.Application
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.aprendiendo.data.AppDatabase
-import com.example.aprendiendo.data.Usuario
 import com.example.aprendiendo.model.UsuarioErrores
 import com.example.aprendiendo.model.UsuarioUiState
-import kotlinx.coroutines.delay
+import com.example.aprendiendo.remote.LoginRequest
+import com.example.aprendiendo.remote.RegistroRequest
+import com.example.aprendiendo.remote.RetrofitClient
+import com.example.aprendiendo.remote.Sesion
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-class UsuarioViewModel(application: Application) : AndroidViewModel(application) {
-    // Acceso a la tabla usuarios
-    private val dao = AppDatabase.obtener(application).usuarioDao()
+// Login y registro contra el BACKEND (Spring Boot + MySQL)
+class UsuarioViewModel : ViewModel() {
+
+    // Estado interno mutable
     private val _estado = MutableStateFlow(UsuarioUiState())
+
     // Estado expuesto para la UI
     val estado: StateFlow<UsuarioUiState> = _estado
-    init {
-        // Al iniciar, lanzamos la creación de las cuentas de prueba (si ya existen, se ignoran)
-        viewModelScope.launch {
-            dao.registrar(Usuario("estudiante@prueba.com", "Sofía Pérez", "123456", "Estudiante"))
-            dao.registrar(Usuario("docente@prueba.com", "Andrea Rojas", "123456", "Docente"))
-            dao.registrar(Usuario("utp@prueba.com", "Jefatura UTP", "123456", "UTP"))
-        }
-    }
-    // Actualiza la interfaz nombre y limpia si hay un error
+
     fun onNombreChange(valor: String) {
         _estado.update { it.copy(nombre = valor, errores = it.errores.copy(nombre = null)) }
     }
-    // Actualiza el campo correo
+
     fun onCorreoChange(valor: String) {
         _estado.update { it.copy(correo = valor, errores = it.errores.copy(correo = null), mensaje = null) }
     }
-    // Actualiza el campo clave
+
     fun onClaveChange(valor: String) {
         _estado.update { it.copy(clave = valor, errores = it.errores.copy(clave = null), mensaje = null) }
     }
-    // para actualizar el perfil
+
     fun onPerfilChange(valor: String) {
         _estado.update { it.copy(perfil = valor) }
     }
-    // Validación global del formulario (conNombre = true en registro)
+
+    // Validación del formulario (conNombre = true en registro)
     fun validarFormulario(conNombre: Boolean): Boolean {
         val estadoActual = _estado.value
         val errores = UsuarioErrores(
@@ -55,42 +50,62 @@ class UsuarioViewModel(application: Application) : AndroidViewModel(application)
         _estado.update { it.copy(errores = errores) }
         return !hayErrores
     }
-    // LOGIN si hay cuenta va la validacion
+
+    // LOGIN: le pregunta al backend. Si es correcto, guarda el token y el perfil.
     fun login(onExito: (perfil: String) -> Unit) {
         if (!validarFormulario(conNombre = false)) return
         viewModelScope.launch {
             _estado.update { it.copy(cargando = true, mensaje = null) }
-            cargarDatos()   // función suspendida con delay
-            val usuario = dao.login(_estado.value.correo.trim(), _estado.value.clave)
-            if (usuario == null) {
-                _estado.update { it.copy(cargando = false, mensaje = "Correo o contraseña incorrectos") }
-            } else {
-                _estado.update {
-                    it.copy(cargando = false, clave = "", nombreSesion = usuario.nombre, perfilSesion = usuario.perfil)
+            try {
+                val respuesta = RetrofitClient.apiService.login(
+                    LoginRequest(_estado.value.correo.trim(), _estado.value.clave)
+                )
+                val datos = respuesta.body()
+                if (respuesta.isSuccessful && datos != null) {
+                    // Guardamos la sesión: el token viaja en cada petición siguiente
+                    Sesion.token = "Bearer ${datos.token}"
+                    Sesion.nombre = datos.nombre
+                    Sesion.perfil = datos.perfil
+                    _estado.update {
+                        it.copy(cargando = false, clave = "", nombreSesion = datos.nombre, perfilSesion = datos.perfil)
+                    }
+                    onExito(datos.perfil)
+                } else {
+                    _estado.update { it.copy(cargando = false, mensaje = "Correo o contraseña incorrectos") }
                 }
-                onExito(usuario.perfil)
+            } catch (e: Exception) {
+                _estado.update { it.copy(cargando = false, mensaje = "No se pudo conectar con el servidor") }
             }
         }
     }
-    private suspend fun cargarDatos() {
-        delay(1500L)
-    }
-    // REGISTRO: guarda el usuario
+
+    // REGISTRO: crea el usuario en MySQL a través del backend
     fun registrar(onExito: () -> Unit) {
         if (!validarFormulario(conNombre = true)) return
         val e = _estado.value
         viewModelScope.launch {
-            val resultado = dao.registrar(Usuario(e.correo.trim(), e.nombre.trim(), e.clave, e.perfil))
-            if (resultado == -1L) {
-                _estado.update { it.copy(errores = it.errores.copy(correo = "Ese correo ya está registrado")) }
-            } else {
-                _estado.value = UsuarioUiState(correo = e.correo.trim())   // deja el correo listo para el login
-                onExito()
+            _estado.update { it.copy(cargando = true, mensaje = null) }
+            try {
+                val respuesta = RetrofitClient.apiService.registrar(
+                    RegistroRequest(e.nombre.trim(), e.correo.trim(), e.clave, e.perfil)
+                )
+                if (respuesta.isSuccessful) {
+                    _estado.value = UsuarioUiState(correo = e.correo.trim())   // deja el correo listo para el login
+                    onExito()
+                } else {
+                    _estado.update {
+                        it.copy(cargando = false, errores = it.errores.copy(correo = "Ese correo ya está registrado"))
+                    }
+                }
+            } catch (ex: Exception) {
+                _estado.update { it.copy(cargando = false, mensaje = "No se pudo conectar con el servidor") }
             }
         }
     }
-    // Limpia el formulario (al ir a registro o al cerrar sesión)
+
+    // Cierra la sesión y limpia el formulario
     fun limpiar() {
+        Sesion.cerrar()
         _estado.value = UsuarioUiState()
     }
 }

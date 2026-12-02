@@ -13,7 +13,7 @@ data class UsuarioUiState(
     val perfilSesion: String = ""                   // Perfil de quien inició sesión
 )
 
-// Modelo que almacena los posibles errores individuales del formulario
+// almacena los posibles errores individuales del formulario
 data class UsuarioErrores(
     val nombre: String? = null,
     val correo: String? = null,

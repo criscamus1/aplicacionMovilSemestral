@@ -11,87 +11,130 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
-import com.example.aprendiendo.model.*
+import com.example.aprendiendo.model.asignaturas
+import com.example.aprendiendo.model.historial
+import com.example.aprendiendo.model.unidades
+import com.example.aprendiendo.viewmodel.MaterialViewModel
 
+// inicio
 @Composable
-fun UtpScreen(navController: NavController) {
-    val pendientes = solicitudes.count { it.estado == "Pendiente" }
+fun UtpScreen(navController: NavController, viewModel: MaterialViewModel) {
+
+    // Al entrar, trae del backend todo el material
+    LaunchedEffect(Unit) { viewModel.cargarMateriales(soloPublicados = false) }
+
+    val porAutorizar = viewModel.materiales.filter { it.estado == "En revisión" }
+    val revisados = viewModel.materiales.filter { it.estado != "En revisión" }
+
     Pantalla(titulo = "Jefatura UTP") {
         Text("1.º Básico", color = Gris)
+
+        // Menú
+        BotonPrincipal("➕ Cargar material") { navController.navigate("material/nuevo") }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Acceso("📚", "Administrar asignaturas", Modifier.weight(1f)) { navController.navigate("administrar") }
-            Acceso("📥", "Solicitudes ($pendientes)", Modifier.weight(1f)) { navController.navigate("solicitudes") }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Acceso("➕", "Crear actividad", Modifier.weight(1f)) { navController.navigate("actividad") }
-            Acceso("📜", "Historial", Modifier.weight(1f)) { navController.navigate("historial") }
+            OutlinedButton(onClick = { navController.navigate("administrar") }, modifier = Modifier.weight(1f)) {
+                Text("📚 Administrar")
+            }
+            OutlinedButton(onClick = { navController.navigate("historial") }, modifier = Modifier.weight(1f)) {
+                Text("📜 Historial")
+            }
         }
 
-        // Actividades para revisar
-        Text("Actividades", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        actividades.forEachIndexed { i, actividad ->
-            Tarjeta(onClick = { navController.navigate("revisar/$i") }) {
+        if (viewModel.cargando) CircularProgressIndicator()
+        viewModel.mensaje?.let { Text(it, color = Rojo) }
+        // Material que espera autorización
+        Text("Por autorizar (${porAutorizar.size})", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        porAutorizar.forEach { material ->
+            Tarjeta(onClick = { navController.navigate("revisar/${material.id}") }) {
                 Row {
-                    Text(actividad.titulo, Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                    EtiquetaEstado(actividad.estado)
+                    Text(material.titulo, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                    EtiquetaEstado(material.estado.orEmpty())
                 }
-                Text("${asignaturas[actividad.asignatura].nombre} · Unidad ${actividad.unidad}", color = Gris)
+                Text("${material.asignatura} · ${material.unidad} · ${material.autor}", color = Gris, fontSize = 13.sp)
+            }
+        }
+
+        // Todo lo demás
+        Text("Revisado", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        revisados.forEach { material ->
+            Tarjeta(onClick = { navController.navigate("revisar/${material.id}") }) {
+                Row {
+                    Text(material.titulo, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                    EtiquetaEstado(material.estado.orEmpty())
+                }
+                Text("${material.asignatura} · ${material.unidad} · ${material.autor}", color = Gris, fontSize = 13.sp)
             }
         }
     }
 }
 
-// Un acceso a menu
+// Revisar y autorizar el material
 @Composable
-private fun Acceso(icono: String, texto: String, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier) {
-        Tarjeta(onClick = onClick) {
-            Text(icono, fontSize = 24.sp)
-            Text(texto, fontWeight = FontWeight.Bold)
-        }
-    }
-}
-
-// revisar
-@Composable
-fun RevisarActividadScreen(navController: NavController, indice: Int) {
+fun RevisarMaterialScreen(navController: NavController, viewModel: MaterialViewModel, id: Long) {
     val context = LocalContext.current
-    val aviso = { Toast.makeText(context, "nada aun", Toast.LENGTH_SHORT).show() }
-
-    val actividad = actividades[indice]
-    val unidad = unidades[actividad.asignatura][actividad.unidad - 1]
+    val material = viewModel.materiales.find { it.id == id }
     var observacion by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
 
-    Pantalla(titulo = "Revisar actividad", onVolver = { navController.popBackStack() }) {
-        Text(actividad.titulo, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        EtiquetaEstado(actividad.estado)
+    // Cambia el estado en el backend y vuelve a la lista
+    fun guardar(nuevoEstado: String) {
+        viewModel.cambiarEstado(id, nuevoEstado, observacion) {
+            Toast.makeText(context, "Material $nuevoEstado", Toast.LENGTH_SHORT).show()
+            viewModel.cargarMateriales(soloPublicados = false)
+            navController.popBackStack()
+        }
+    }
 
-        Tarjeta {
-            Text("${asignaturas[actividad.asignatura].nombre} · Unidad ${actividad.unidad}", fontWeight = FontWeight.Bold)
-            Text(unidad.oa, color = Gris)
-        }
-        Tarjeta {
-            Text(actividad.pregunta.texto, fontWeight = FontWeight.Bold)
-            Text("Alternativas: ${actividad.pregunta.opciones.joinToString(" · ")}")
-            Text("Respuesta correcta: ${actividad.pregunta.correcta}", color = Verde, fontWeight = FontWeight.Bold)
-        }
-        CampoTexto(observacion, { observacion = it }, "Observación", null)
-        when (actividad.estado) {
-            "En revisión" -> {
-                BotonPrincipal("Aprobar", onClick = aviso)
-                OutlinedButton(onClick = aviso, modifier = Modifier.fillMaxWidth()) { Text("Rechazar") }
+    Pantalla(titulo = "Revisar material", onVolver = { navController.popBackStack() }) {
+        if (material == null) {
+            Text("No se encontró el material.", color = Gris)
+        } else {
+            Text(material.titulo, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            EtiquetaEstado(material.estado.orEmpty())
+
+            Tarjeta {
+                Text("${material.asignatura} · ${material.unidad} · ${material.tipo}", fontWeight = FontWeight.Bold)
+                Text("Cargado por: ${material.autor}", color = Gris)
             }
-            "Aprobada" -> {
-                BotonPrincipal("Publicar", onClick = aviso)
-                OutlinedButton(onClick = aviso, modifier = Modifier.fillMaxWidth()) { Text("Deshabilitar") }
+            Tarjeta {
+                Text(material.contenido)
+                if (!material.pregunta.isNullOrBlank()) {
+                    Text("Pregunta: ${material.pregunta}", fontWeight = FontWeight.Bold)
+                    Text("Alternativas: ${material.alternativas}")
+                    Text("Respuesta correcta: ${material.correcta}", color = Verde, fontWeight = FontWeight.Bold)
+                }
             }
-            "Publicada" -> {
-                OutlinedButton(onClick = aviso, modifier = Modifier.fillMaxWidth()) { Text("Deshabilitar") }
+
+            CampoTexto(observacion, { observacion = it; error = null }, "Observación", null)
+            error?.let { Text(it, color = Rojo) }
+            viewModel.mensaje?.let { Text(it, color = Rojo) }
+
+            // Los botones cambian según el estado
+            when (material.estado) {
+                "En revisión" -> {
+                    BotonPrincipal("Autorizar y publicar") { guardar("Publicado") }
+                    OutlinedButton(onClick = {
+                        if (observacion.isBlank()) {
+                            error = "Escribe una observación para rechazar"
+                        } else {
+                            guardar("Rechazado")
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Rechazar") }
+                }
+                "Publicado" -> {
+                    OutlinedButton(onClick = { guardar("Deshabilitado") }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Deshabilitar")
+                    }
+                }
+                else -> {   // Rechazado o Deshabilitado
+                    BotonPrincipal("Volver a publicar") { guardar("Publicado") }
+                }
             }
-            else -> Text("Esta actividad fue rechazada.", color = Gris)
         }
     }
 }
+
+// administrar material
 @Composable
 fun AdministrarScreen(navController: NavController) {
     Pantalla(titulo = "Administrar", onVolver = { navController.popBackStack() }) {
@@ -117,15 +160,15 @@ fun AdministrarScreen(navController: NavController) {
     }
 }
 
-// agregar o editar
+// agregar o editar una unidad
 @Composable
 fun UnidadFormScreen(navController: NavController, indice: Int, numero: Int) {
     val context = LocalContext.current
-    val aviso = { Toast.makeText(context, "nada aun", Toast.LENGTH_SHORT).show() }
+    val aviso = { Toast.makeText(context, "Para una futura actualización", Toast.LENGTH_SHORT).show() }
+
     val unidad = unidades[indice].getOrNull(numero - 1)   // null = unidad nueva
     var nombre by remember { mutableStateOf("") }
     var oa by remember { mutableStateOf(unidad?.oa ?: "") }
-    var explicacion by remember { mutableStateOf("") }
 
     Pantalla(
         titulo = if (unidad == null) "Agregar unidad" else "Editar unidad ${unidad.numero}",
@@ -134,58 +177,7 @@ fun UnidadFormScreen(navController: NavController, indice: Int, numero: Int) {
         Text("Asignatura: ${asignaturas[indice].nombre}", color = Gris)
         CampoTexto(nombre, { nombre = it }, "Nombre de la unidad", null)
         CampoTexto(oa, { oa = it }, "Objetivo de aprendizaje", null)
-        CampoTexto(explicacion, { explicacion = it }, "Explicación escrita", null)
-        OutlinedButton(onClick = aviso, modifier = Modifier.fillMaxWidth()) { Text("🔊 Agregar audio") }
-        OutlinedButton(onClick = aviso, modifier = Modifier.fillMaxWidth()) { Text("🖼️ Agregar imagen") }
         BotonPrincipal("Guardar unidad", onClick = aviso)
-    }
-}
-
-// solicitud
-@Composable
-fun SolicitudesScreen(navController: NavController) {
-    Pantalla(titulo = "Solicitudes", onVolver = { navController.popBackStack() }) {
-        Text("Guías enviadas por docentes", color = Gris)
-
-        solicitudes.forEachIndexed { i, solicitud ->
-            Tarjeta(onClick = { navController.navigate("solicitud/$i") }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(solicitud.titulo, Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                    EtiquetaEstado(solicitud.estado)
-                }
-                Text("${solicitud.docente} · ${asignaturas[solicitud.asignatura].nombre} · Unidad ${solicitud.unidad}", color = Gris, fontSize = 13.sp)
-                Text("Enviada ${solicitud.fecha}", color = Gris, fontSize = 13.sp)
-            }
-        }
-    }
-}
-
-// revisar solicitud de un docente
-@Composable
-fun RevisarSolicitudScreen(navController: NavController, indice: Int) {
-    val context = LocalContext.current
-    val aviso = { Toast.makeText(context, "Para una futura actualización", Toast.LENGTH_SHORT).show() }
-    val solicitud = solicitudes[indice]
-    var observacion by remember { mutableStateOf("") }
-
-    Pantalla(titulo = "Revisar solicitud", onVolver = { navController.popBackStack() }) {
-        Text(solicitud.titulo, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        EtiquetaEstado(solicitud.estado)
-
-        Tarjeta {
-            Text("Docente: ${solicitud.docente}")
-            Text("Asignatura: ${asignaturas[solicitud.asignatura].nombre}")
-            Text("Unidad: ${solicitud.unidad}")
-            Text("Enviada: ${solicitud.fecha}")
-        }
-        Tarjeta {
-            Text("Descripción", fontWeight = FontWeight.Bold)
-            Text(solicitud.descripcion)
-            TextButton(onClick = aviso) { Text("📄 ${solicitud.archivo} · Ver") }
-        }
-        CampoTexto(observacion, { observacion = it }, "Observación", null)
-        BotonPrincipal("Aceptar", onClick = aviso)
-        OutlinedButton(onClick = aviso, modifier = Modifier.fillMaxWidth()) { Text("Rechazar") }
     }
 }
 

@@ -27,6 +27,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.aprendiendo.navigation.AppNavegar
 import com.example.aprendiendo.ui.screen.MpazTema
 import com.example.aprendiendo.ui.screen.rutaInicio
+import com.example.aprendiendo.viewmodel.MaterialViewModel
 import com.example.aprendiendo.viewmodel.PruebaViewModel
 import com.example.aprendiendo.viewmodel.UsuarioViewModel
 
@@ -39,12 +40,13 @@ class MainActivity : ComponentActivity() {
 
                 val navController = rememberNavController()
 
-                // ViewModel
+                // Los ViewModel se crean una sola vez y se comparten entre pantallas
                 val usuarioViewModel: UsuarioViewModel = viewModel()
                 val pruebaViewModel: PruebaViewModel = viewModel()
+                val materialViewModel: MaterialViewModel = viewModel()
                 val usuario by usuarioViewModel.estado.collectAsState()
 
-                // Ruta en la que estamos ahora y donde se usa para esconder la barra en login y registro
+                // Ruta actual
                 val rutaActual = navController.currentBackStackEntryAsState().value?.destination?.route
                 val mostrarBarra = rutaActual != "login" && rutaActual != "registro"
 
@@ -58,33 +60,25 @@ class MainActivity : ComponentActivity() {
                                     Arrangement.SpaceBetween,
                                     Alignment.CenterVertically
                                 ) {
-                                    // Botón de volver
+                                    // Botón: volver al inicio del perfil
                                     IconButton(onClick = { navController.popBackStack(rutaInicio(usuario.perfilSesion), inclusive = false) }) {
-                                        Icon(
-                                            imageVector = Icons.Default.Home,
-                                            contentDescription = "Inicio",
-                                            modifier = Modifier.size(32.dp)
-                                        )
+                                        Icon(Icons.Default.Home, contentDescription = "Inicio", modifier = Modifier.size(32.dp))
                                     }
 
-                                    // Botón de cerrar sesion
+                                    // Botón: cerrar sesión (borra el token y el historial de pantallas)
                                     IconButton(onClick = {
                                         usuarioViewModel.limpiar()
                                         pruebaViewModel.limpiar()
                                         navController.navigate("login") { popUpTo(navController.graph.id) { inclusive = true } }
                                     }) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.ExitToApp,
-                                            contentDescription = "Salir",
-                                            modifier = Modifier.size(32.dp)
-                                        )
+                                        Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Salir", modifier = Modifier.size(32.dp))
                                     }
                                 }
                             }
                         }
                     }
                 ) { innerPadding ->
-                    AppNavegar(Modifier.padding(innerPadding), navController, usuarioViewModel, pruebaViewModel)
+                    AppNavegar(Modifier.padding(innerPadding), navController, usuarioViewModel, pruebaViewModel, materialViewModel)
                 }
             }
         }

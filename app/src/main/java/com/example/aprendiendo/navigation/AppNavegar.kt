@@ -1,53 +1,123 @@
 package com.example.aprendiendo.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import com.example.aprendiendo.data.comoMaterial
+import com.example.aprendiendo.remote.Sesion
 import com.example.aprendiendo.ui.screen.*
+import com.example.aprendiendo.viewmodel.MaterialViewModel
 import com.example.aprendiendo.viewmodel.PruebaViewModel
 import com.example.aprendiendo.viewmodel.UsuarioViewModel
 
-@Composable
+@Composable    // Scaffold -> AppNavegar -> pantallas
 fun AppNavegar(
     modifier: Modifier,
     navController: NavHostController,
     usuarioViewModel: UsuarioViewModel,
-    pruebaViewModel: PruebaViewModel
+    pruebaViewModel: PruebaViewModel,
+    materialViewModel: MaterialViewModel
 ) {
     NavHost(
         navController = navController,
         startDestination = "login",
         modifier = modifier
     ) {
-        // Acceso
+        // ---------- Acceso (libre) ----------
         composable("login") { LoginScreen(navController, usuarioViewModel) }
         composable("registro") { RegistroScreen(navController, usuarioViewModel) }
-        // Estudiante
-        composable("inicio") { InicioScreen(navController, usuarioViewModel, pruebaViewModel) }
-        composable("unidades/{indice}") { UnidadesScreen(navController, leerIndice(it)) }
-        composable("contenido/{indice}") { ContenidoScreen(navController, leerIndice(it)) }
-        composable("prueba/{indice}") { PruebaScreen(navController, pruebaViewModel, leerIndice(it)) }
-        composable("resultado/{indice}") { ResultadoScreen(navController, pruebaViewModel, leerIndice(it)) }
-        // Docente
-        composable("docente") { DocenteScreen(navController, usuarioViewModel) }
-        composable("actividad") { ActividadFormScreen(navController) }   // también lo usa UTP
-        composable("informe/{indice}") { InformeScreen(navController, leerIndice(it)) }
-        composable("guia") { EnviarGuiaScreen(navController) }
 
-        // UTP
-        composable("utp") { UtpScreen(navController) }
-        composable("revisar/{indice}") { RevisarActividadScreen(navController, leerIndice(it)) }
-        composable("administrar") { AdministrarScreen(navController) }
-        composable("unidad/{indice}/{numero}") {
-            UnidadFormScreen(navController, leerIndice(it), it.arguments?.getString("numero")?.toInt() ?: 0)
+        // ---------- Estudiante ----------
+        composable("inicio") {
+            Protegida(navController, "Estudiante") { InicioScreen(navController, usuarioViewModel, pruebaViewModel) }
         }
-        composable("solicitudes") { SolicitudesScreen(navController) }
-        composable("solicitud/{indice}") { RevisarSolicitudScreen(navController, leerIndice(it)) }
-        composable("historial") { HistorialScreen(navController) }
+        composable("unidades/{indice}") {
+            val indice = leerIndice(it)
+            Protegida(navController, "Estudiante") { UnidadesScreen(navController, indice) }
+        }
+        composable("contenido/{indice}") {
+            val indice = leerIndice(it)
+            Protegida(navController, "Estudiante") { ContenidoScreen(navController, indice) }
+        }
+        composable("prueba/{indice}") {
+            val indice = leerIndice(it)
+            Protegida(navController, "Estudiante") { PruebaScreen(navController, pruebaViewModel, indice) }
+        }
+        composable("resultado/{indice}") {
+            val indice = leerIndice(it)
+            Protegida(navController, "Estudiante") { ResultadoScreen(navController, pruebaViewModel, indice) }
+        }
+        composable("materiales") {
+            Protegida(navController, "Estudiante") { MaterialesScreen(navController, materialViewModel) }
+        }
+        composable("descargas") {
+            Protegida(navController, "Estudiante") { DescargasScreen(navController, materialViewModel) }
+        }
+        composable("ver/{indice}") {
+            val id = leerIndice(it).toLong()
+            Protegida(navController, "Estudiante") {
+                VerMaterialScreen(navController, materialViewModel.materiales.find { m -> m.id == id })
+            }
+        }
+        composable("ver_offline/{indice}") {
+            val id = leerIndice(it).toLong()
+            Protegida(navController, "Estudiante") {
+                VerMaterialScreen(navController, materialViewModel.descargas.find { d -> d.id == id }?.comoMaterial())
+            }
+        }
+
+        // ---------- Docente ----------
+        composable("docente") {
+            Protegida(navController, "Docente") { DocenteScreen(navController, usuarioViewModel, materialViewModel) }
+        }
+        composable("informe/{indice}") {
+            val indice = leerIndice(it)
+            Protegida(navController, "Docente") { InformeScreen(navController, indice) }
+        }
+
+        // ---------- Docente y UTP ----------
+        composable("material/nuevo") {
+            Protegida(navController, "Docente", "UTP") { MaterialFormScreen(navController, materialViewModel) }
+        }
+
+        // ---------- UTP ----------
+        composable("utp") {
+            Protegida(navController, "UTP") { UtpScreen(navController, materialViewModel) }
+        }
+        composable("revisar/{indice}") {
+            val id = leerIndice(it).toLong()
+            Protegida(navController, "UTP") { RevisarMaterialScreen(navController, materialViewModel, id) }
+        }
+        composable("administrar") {
+            Protegida(navController, "UTP") { AdministrarScreen(navController) }
+        }
+        composable("unidad/{indice}/{numero}") {
+            val indice = leerIndice(it)
+            val numero = it.arguments?.getString("numero")?.toInt() ?: 0
+            Protegida(navController, "UTP") { UnidadFormScreen(navController, indice, numero) }
+        }
+        composable("historial") {
+            Protegida(navController, "UTP") { HistorialScreen(navController) }
+        }
     }
 }
+
+// la pantalla solo se muestra si hay sesión y el perfil que inició sesión tiene permiso. Si no, vuelve al login.
+@Composable
+fun Protegida(navController: NavHostController, vararg perfiles: String, contenido: @Composable () -> Unit) {
+    if (Sesion.token.isNotEmpty() && Sesion.perfil in perfiles) {
+        contenido()
+    } else {
+        LaunchedEffect(Unit) {
+            navController.navigate("login") { popUpTo(navController.graph.id) { inclusive = true } }
+        }
+    }
+}
+
+// Lee el número que viene en la ruta (ej: "prueba/2" -> 2)
 private fun leerIndice(entrada: NavBackStackEntry): Int =
     entrada.arguments?.getString("indice")?.toInt() ?: 0

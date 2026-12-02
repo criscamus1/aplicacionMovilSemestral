@@ -23,11 +23,11 @@ fun RegistroScreen(
     val context = LocalContext.current
 
     Pantalla(titulo = "Crear cuenta", onVolver = { navController.popBackStack() }) {
-        // Campos del formulario (cada uno muestra su error debajo)
+
         CampoTexto(estado.nombre, viewModel::onNombreChange, "Nombre", estado.errores.nombre)
         CampoTexto(estado.correo, viewModel::onCorreoChange, "Correo electrónico", estado.errores.correo)
         CampoTexto(estado.clave, viewModel::onClaveChange, "Contraseña", estado.errores.clave, esClave = true)
-        // Elegir perfil
+
         Text("Perfil", fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Estudiante", "Docente", "UTP").forEach { opcion ->
@@ -35,8 +35,10 @@ fun RegistroScreen(
             }
         }
 
-        // Botón de registrar si salio bien se podria ingresar
-        BotonPrincipal("Registrarme") {
+        estado.mensaje?.let { Text(it, color = Rojo) }
+
+        // Guarda el usuario en MySQL
+        BotonPrincipal("Registrarme", habilitado = !estado.cargando) {
             viewModel.registrar {
                 Toast.makeText(context, "Cuenta creada. Ya puedes ingresar.", Toast.LENGTH_SHORT).show()
                 navController.popBackStack()
