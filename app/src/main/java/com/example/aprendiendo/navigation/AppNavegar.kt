@@ -37,7 +37,7 @@ fun AppNavegar(
         }
         composable("unidades/{indice}") {
             val indice = leerIndice(it)
-            Protegida(navController, "Estudiante") { UnidadesScreen(navController, indice) }
+            Protegida(navController, "Estudiante") { UnidadesScreen(navController, materialViewModel, indice) }
         }
         composable("contenido/{indice}") {
             val indice = leerIndice(it)
@@ -49,7 +49,14 @@ fun AppNavegar(
         }
         composable("resultado/{indice}") {
             val indice = leerIndice(it)
-            Protegida(navController, "Estudiante") { ResultadoScreen(navController, pruebaViewModel, indice) }
+            Protegida(navController, "Estudiante") { ResultadoScreen(navController, pruebaViewModel, materialViewModel, indice) }
+        }
+        composable("retro/{indice}/{numero}") {
+            val indice = leerIndice(it)
+            val numero = it.arguments?.getString("numero")?.toInt() ?: 0
+            Protegida(navController, "Estudiante") {
+                RetroalimentacionScreen(navController, pruebaViewModel, materialViewModel, indice, numero)
+            }
         }
         composable("materiales") {
             Protegida(navController, "Estudiante") { MaterialesScreen(navController, materialViewModel) }
@@ -93,15 +100,14 @@ fun AppNavegar(
             Protegida(navController, "UTP") { RevisarMaterialScreen(navController, materialViewModel, id) }
         }
         composable("administrar") {
-            Protegida(navController, "UTP") { AdministrarScreen(navController) }
+            Protegida(navController, "UTP") { AdministrarScreen(navController, materialViewModel) }
         }
-        composable("unidad/{indice}/{numero}") {
+        composable("unidad/{indice}") {
             val indice = leerIndice(it)
-            val numero = it.arguments?.getString("numero")?.toInt() ?: 0
-            Protegida(navController, "UTP") { UnidadFormScreen(navController, indice, numero) }
+            Protegida(navController, "UTP") { UnidadFormScreen(navController, materialViewModel, indice) }
         }
         composable("historial") {
-            Protegida(navController, "UTP") { HistorialScreen(navController) }
+            Protegida(navController, "UTP") { HistorialScreen(navController, materialViewModel) }
         }
     }
 }

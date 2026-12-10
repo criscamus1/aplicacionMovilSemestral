@@ -70,37 +70,6 @@ val asignaturas = listOf(
     )
 )
 
-//UNIDADES
-data class Unidad(
-    val numero: Int,      // 1, 2 o 3
-    val oa: String,       // objetivo de aprendizaje
-    val estado: String    // "Completada", "En curso" o "No asignada"
-)
-
-// 3 unidades de cada asignatura
-val unidades = listOf(
-    listOf( // Matemáticas
-        Unidad(1, "OA 1 · Contar del 0 al 100", "Completada"),
-        Unidad(2, "OA 7 · Sumar y restar hasta 20", "En curso"),
-        Unidad(3, "OA 2 · Números ordinales", "No asignada")
-    ),
-    listOf( // Lenguaje
-        Unidad(1, "Escritura de palabras", "En curso"),
-        Unidad(2, "Palabras con H", "No asignada"),
-        Unidad(3, "Uso de mayúsculas", "No asignada")
-    ),
-    listOf( // Ciencias
-        Unidad(1, "OA 2 · Animales", "Completada"),
-        Unidad(2, "OA 3 · Partes de las plantas", "En curso"),
-        Unidad(3, "OA 7 · Hábitos saludables", "No asignada")
-    ),
-    listOf( // Historia y Geografía
-        Unidad(1, "OA 1 · Días de la semana", "En curso"),
-        Unidad(2, "OA 1 · Meses del año", "No asignada"),
-        Unidad(3, "OA 5 · Símbolos de Chile", "No asignada")
-    )
-)
-
 // docente vera el informe
 data class Estudiante(
     val nombre: String,
@@ -120,18 +89,53 @@ fun puntajeMatematicas(respuestas: List<String>): Int {
     return preguntas.indices.count { respuestas.getOrNull(it) == preguntas[it].correcta }
 }
 
-//Ccambios que ve UTP)
+// ---------------- UNIDADES ----------------
+// UTP puede agregar más (se guardan en MaterialViewModel)
+data class Unidad(
+    val asignatura: String,   // "Matemáticas", "Lenguaje"...
+    val numero: Int,          // 1, 2, 3...
+    val nombre: String,       // objetivo de aprendizaje
+    val estado: String = "Habilitada"
+)
+
+val unidadesIniciales = listOf(
+    Unidad("Matemáticas", 1, "OA 1 · Contar del 0 al 100"),
+    Unidad("Matemáticas", 2, "OA 7 · Sumar y restar hasta 20"),
+    Unidad("Matemáticas", 3, "OA 2 · Números ordinales"),
+    Unidad("Lenguaje", 1, "Escritura de palabras"),
+    Unidad("Lenguaje", 2, "Palabras con H"),
+    Unidad("Lenguaje", 3, "Uso de mayúsculas"),
+    Unidad("Ciencias", 1, "OA 2 · Animales"),
+    Unidad("Ciencias", 2, "OA 3 · Partes de las plantas"),
+    Unidad("Ciencias", 3, "OA 7 · Hábitos saludables"),
+    Unidad("Historia y Geografía", 1, "OA 1 · Días de la semana"),
+    Unidad("Historia y Geografía", 2, "OA 1 · Meses del año"),
+    Unidad("Historia y Geografía", 3, "OA 5 · Símbolos de Chile")
+)
+
+// ---------------- HISTORIAL (lo ve UTP) ----------------
+// Cada carga, autorización, rechazo o unidad nueva agrega un Cambio (ver MaterialViewModel)
 data class Cambio(
     val fecha: String,
-    val accion: String,
+    val accion: String,       // "Cargado", "Publicado", "Rechazado", "Deshabilitado", "Unidad creada"
     val que: String,
     val quien: String,
     val observacion: String = ""
 )
 
-val historial = listOf(
-    Cambio("28-10-2026", "Publicado", "Sumar es juntar", "Jefatura UTP"),
-    Cambio("27-10-2026", "Publicado", "Palabras con H", "Jefatura UTP"),
-    Cambio("26-10-2026", "Rechazado", "Días de la semana", "Jefatura UTP", "Agregar una imagen de apoyo"),
-    Cambio("25-10-2026", "Cargado", "Partes de la planta", "Prof. Andrea R.")
+// ---------------- CONSULTAS (estudiante -> docente) ----------------
+// Cuando el estudiante tiene una respuesta mala, puede pedir retroalimentación al profesor
+data class Consulta(
+    val fecha: String,
+    val estudiante: String,
+    val asignatura: String,
+    val pregunta: String,
+    val respuesta: String,    // lo que respondió el estudiante
+    val comentario: String    // su duda
+)
+
+val historialInicial = listOf(
+    Cambio("28-10-2026 10:15", "Publicado", "Sumar es juntar", "Jefatura UTP"),
+    Cambio("27-10-2026 09:40", "Publicado", "Palabras con H", "Jefatura UTP"),
+    Cambio("25-10-2026 16:05", "Cargado", "Partes de la planta", "Andrea Rojas")
 )

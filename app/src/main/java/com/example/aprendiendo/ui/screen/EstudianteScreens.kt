@@ -13,8 +13,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.example.aprendiendo.model.asignaturas
-import com.example.aprendiendo.model.unidades
 import com.example.aprendiendo.remote.Material
+import com.example.aprendiendo.remote.Sesion
 import com.example.aprendiendo.viewmodel.MaterialViewModel
 import com.example.aprendiendo.viewmodel.PruebaViewModel
 import com.example.aprendiendo.viewmodel.UsuarioViewModel
@@ -63,22 +63,40 @@ fun InicioScreen(
     }
 }
 
-// unidades de una asignatura
+// unidades de una asignatura (UTP puede agregar más)
 @Composable
-fun UnidadesScreen(navController: NavController, indice: Int) {
-    Pantalla(titulo = asignaturas[indice].nombre, onVolver = { navController.popBackStack() }) {
-        Text("Elige una unidad", color = Gris)
+fun UnidadesScreen(navController: NavController, viewModel: MaterialViewModel, indice: Int) {
+    val asignatura = asignaturas[indice]
 
-        unidades[indice].forEach { unidad ->
-            Tarjeta(onClick = {
-                // Solo entra si el docente la asignó
-                if (unidad.estado != "No asignada") navController.navigate("contenido/$indice")
-            }) {
+    // Trae del backend el material publicado
+    LaunchedEffect(Unit) { viewModel.cargarMateriales(soloPublicados = true) }
+    val lista = viewModel.unidades.filter { it.asignatura == asignatura.nombre }.sortedBy { it.numero }
+
+    Pantalla(titulo = "${asignatura.emoji} ${asignatura.nombre}", onVolver = { navController.popBackStack() }) {
+        Text("Elige una unidad", color = Gris)
+        if (viewModel.cargando) CircularProgressIndicator()
+        viewModel.mensaje?.let { Text(it, color = Rojo) }
+        if (lista.isEmpty() && !viewModel.cargando) Text("Aún no hay unidades.", color = Gris)
+
+        lista.forEach { unidad ->
+            // Material publicado de esta unidad
+            val materialUnidad = viewModel.materiales.filter {
+                it.asignatura == asignatura.nombre && it.unidad == "Unidad ${unidad.numero}"
+            }
+            Tarjeta(asignatura.color, onClick = { navController.navigate("contenido/$indice") }) {
                 Row {
                     Text("Unidad ${unidad.numero}", Modifier.weight(1f), fontWeight = FontWeight.Bold)
                     EtiquetaEstado(unidad.estado)
                 }
-                Text(unidad.oa, color = Gris)
+                Text(unidad.nombre)
+                if (materialUnidad.isEmpty()) {
+                    Text("Sin material todavía", color = Gris, fontSize = 13.sp)
+                }
+                materialUnidad.forEach { material ->
+                    TextButton(onClick = { navController.navigate("ver/${material.id}") }) {
+                        Text("📄 ${material.titulo}")
+                    }
+                }
             }
         }
     }
@@ -143,7 +161,12 @@ fun PruebaScreen(navController: NavController, viewModel: PruebaViewModel, indic
 
 // corrección automática
 @Composable
-fun ResultadoScreen(navController: NavController, viewModel: PruebaViewModel, indice: Int) {
+fun ResultadoScreen(
+    navController: NavController,
+    viewModel: PruebaViewModel,
+    materialViewModel: MaterialViewModel,
+    indice: Int
+) {
     val estado by viewModel.estado.collectAsState()
     val asignatura = asignaturas[indice]
     val buenas = viewModel.correctas(indice)
@@ -171,6 +194,21 @@ fun ResultadoScreen(navController: NavController, viewModel: PruebaViewModel, in
                     if (bien) "Tu respuesta: $elegida" else "Tú: $elegida · Era: ${pregunta.correcta}",
                     color = if (bien) Gris else Rojo
                 )
+                // Solo en las malas: pedir ayuda al profesor (o mostrar que ya se envió)
+                if (!bien) {
+                    val enviada = materialViewModel.consultas.any {
+                        it.estudiante == Sesion.nombre && it.pregunta == pregunta.texto
+                    }
+                    if (enviada) {
+                        Text("✅ Consulta enviada a tu profesor(a)", color = Verde, fontSize = 13.sp)
+                    } else {
+                        Button(
+                            onClick = { navController.navigate("retro/$indice/$n") },
+                            colors = ButtonDefaults.buttonColors(containerColor = Rojo),
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("💬 Pedir ayuda al profesor") }
+                    }
+                }
             }
         }
 
@@ -267,6 +305,49 @@ fun VerMaterialScreen(navController: NavController, material: Material?) {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+// Pedir retroalimentación de UNA pregunta mala (la ve el docente en "Consultas de estudiantes")
+@Composable
+fun RetroalimentacionScreen(
+    navController: NavController,
+    pruebaViewModel: PruebaViewModel,
+    materialViewModel: MaterialViewModel,
+    indice: Int,
+    numero: Int
+) {
+    val context = LocalContext.current
+    val estado by pruebaViewModel.estado.collectAsState()
+    val asignatura = asignaturas[indice]
+    val pregunta = asignatura.preguntas[numero]
+    val respuesta = estado.elegidas[numero] ?: "Sin respuesta"
+
+    var comentario by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    Pantalla(titulo = "Pedir retroalimentación", onVolver = { navController.popBackStack() }) {
+        Text("${asignatura.emoji} ${asignatura.nombre} · para tu profesor(a)", color = Gris)
+
+        // Solo la pregunta mala (sin mostrar la correcta: la explica el profesor)
+        Tarjeta(RojoClaro) {
+            Text("Pregunta", color = Gris, fontSize = 13.sp)
+            Text(pregunta.texto, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("Tu respuesta: $respuesta", color = Rojo)
+        }
+
+        CampoTexto(comentario, { comentario = it; error = null }, "¿Qué no entendiste?", error)
+        Text("También puedes pedirle a un adulto que escriba por ti.", color = Gris, fontSize = 13.sp)
+
+        BotonPrincipal("📨 Enviar al profesor") {
+            if (comentario.isBlank()) {
+                error = "Escribe tu duda"
+            } else {
+                materialViewModel.enviarConsulta(asignatura.nombre, pregunta.texto, respuesta, comentario.trim())
+                Toast.makeText(context, "Tu profesor(a) te responderá pronto", Toast.LENGTH_SHORT).show()
+                navController.popBackStack()
             }
         }
     }

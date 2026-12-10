@@ -33,6 +33,9 @@ fun MaterialFormScreen(navController: NavController, viewModel: MaterialViewMode
     var correcta by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
+    // Unidades de la asignatura elegida (si UTP crea una nueva, aparece aquí)
+    val unidadesAsignatura = viewModel.unidades.filter { it.asignatura == asignatura }.sortedBy { it.numero }
+
     Pantalla(titulo = "Cargar material", onVolver = { navController.popBackStack() }) {
         // Asignatura
         Text("Asignatura", fontWeight = FontWeight.Bold)
@@ -57,8 +60,17 @@ fun MaterialFormScreen(navController: NavController, viewModel: MaterialViewMode
 
             Box(Modifier.matchParentSize().clickable { abierto = true })
             DropdownMenu(expanded = abierto, onDismissRequest = { abierto = false }) {
-                listOf("Unidad 1", "Unidad 2", "Unidad 3").forEach { opcion ->
-                    DropdownMenuItem(text = { Text(opcion) }, onClick = { unidad = opcion; abierto = false })
+                if (unidadesAsignatura.isEmpty()) {
+                    listOf("Unidad 1", "Unidad 2", "Unidad 3").forEach { opcion ->
+                        DropdownMenuItem(text = { Text(opcion) }, onClick = { unidad = opcion; abierto = false })
+                    }
+                } else {
+                    unidadesAsignatura.forEach { u ->
+                        DropdownMenuItem(
+                            text = { Text("Unidad ${u.numero} · ${u.nombre}") },
+                            onClick = { unidad = "Unidad ${u.numero}"; abierto = false }
+                        )
+                    }
                 }
             }
         }
